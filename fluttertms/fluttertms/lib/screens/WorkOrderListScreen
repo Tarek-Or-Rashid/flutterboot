@@ -1,0 +1,377 @@
+// workorder.dart
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+import 'package:intl/intl.dart'; // For date formatting
+
+class WorkOrder {
+  final int id;
+  final int bidId;
+  final int tenderId;
+  final String bidderName;
+  final String contactNumber;
+  final String email;
+  final DateTime workOrderDate;
+
+  WorkOrder({
+    required this.id,
+    required this.bidId,
+    required this.tenderId,
+    required this.bidderName,
+    required this.contactNumber,
+    required this.email,
+    required this.workOrderDate,
+  });
+
+  factory WorkOrder.fromJson(Map<String, dynamic> json) {
+    return WorkOrder(
+      id: json['id'],
+      bidId: json['bidId'],
+      tenderId: json['tenderId'],
+      bidderName: json['bidderName'],
+      contactNumber: json['contactNumber'],
+      email: json['email'],
+      workOrderDate: DateTime.parse(json['workOrderDate']),
+    );
+  }
+}
+
+class WorkOrderScreen extends StatefulWidget {
+  const WorkOrderScreen({Key? key}) : super(key: key);
+
+  @override
+  State<WorkOrderScreen> createState() => _WorkOrderScreenState();
+}
+
+class _WorkOrderScreenState extends State<WorkOrderScreen>
+    with SingleTickerProviderStateMixin {
+  List<WorkOrder> workOrders = [];
+  bool isLoading = false;
+  late AnimationController _animationController;
+  late Animation<double> _fadeAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _animationController = AnimationController(
+      duration: const Duration(milliseconds: 800),
+      vsync: this,
+    );
+    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
+    );
+    _animationController.forward();
+    loadWorkOrders();
+  }
+
+  @override
+  void dispose() {
+    _animationController.dispose();
+    super.dispose();
+  }
+
+  Future<void> loadWorkOrders() async {
+    setState(() => isLoading = true);
+    try {
+      final response = await http
+          .get(Uri.parse('http://localhost:8080/api/workorders/all'));
+      if (response.statusCode == 200) {
+        setState(() {
+          workOrders = (json.decode(response.body) as List)
+              .map((wo) => WorkOrder.fromJson(wo))
+              .toList();
+        });
+      } else {
+        throw Exception('Failed to load work orders');
+      }
+    } catch (e) {
+      _showSnackBar('Failed to load work orders: $e', Colors.red);
+    } finally {
+      setState(() => isLoading = false);
+    }
+  }
+
+  void _showSnackBar(String message, Color color) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: color,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
+  Widget _buildWorkOrderItem(WorkOrder wo, bool isTablet) {
+    return Card(
+      elevation: 4,
+      margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header with avatar and basic info
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CircleAvatar(
+                  backgroundColor: Colors.blue.shade50,
+                  child: Icon(Icons.work_outline, color: Colors.blue.shade700),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        wo.bidderName,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.blueGrey,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Tender #${wo.tenderId}',
+                        style: TextStyle(
+                          color: Colors.grey.shade600,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            
+            // Details section
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: Colors.grey.shade200, width: 1),
+                  bottom: BorderSide(color: Colors.grey.shade200, width: 1),
+                ),
+              ),
+              child: Row(
+                children: [
+                  // Contact Info
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildDetailRow(Icons.email, wo.email),
+                        const SizedBox(height: 6),
+                        _buildDetailRow(Icons.phone, wo.contactNumber),
+                      ],
+                    ),
+                  ),
+                  
+                  // Vertical divider for tablets/desktops
+                  if (isTablet) ...[
+                    Container(
+                      width: 1,
+                      height: 40,
+                      color: Colors.grey.shade300,
+                      margin: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
+                    // Date Info
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          'Work Order Date',
+                          style: TextStyle(
+                            color: Colors.grey.shade600,
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          DateFormat.yMMMd().format(wo.workOrderDate),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            
+            // Mobile date display
+            if (!isTablet) ...[
+              const SizedBox(height: 12),
+              _buildDetailRow(
+                Icons.calendar_today,
+                DateFormat.yMMMd().format(wo.workOrderDate),
+              ),
+            ],
+            
+            // Footer with bid info
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Chip(
+                    label: Text('BID #${wo.bidId}'),
+                    backgroundColor: Colors.blue.shade50,
+                    labelStyle: const TextStyle(color: Colors.blue),
+                  ),
+                  Text(
+                    'WO #${wo.id}',
+                    style: TextStyle(
+                      color: Colors.grey.shade600,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDetailRow(IconData icon, String text) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 16, color: Colors.grey.shade600),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 14,
+              color: Colors.grey.shade800,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWorkOrdersSection() {
+    if (workOrders.isEmpty) {
+      return Card(
+        elevation: 6,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Container(
+          padding: const EdgeInsets.all(30),
+          child: Column(
+            children: [
+              Icon(Icons.work_off, size: 64, color: Colors.blueGrey.shade300),
+              const SizedBox(height: 20),
+              Text(
+                'No Work Orders Found',
+                style: TextStyle(
+                  fontSize: 20,
+                  color: Colors.blueGrey.shade500,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Create new work orders to see them here',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bool isTablet = constraints.maxWidth > 600;
+        final int crossAxisCount = isTablet ? 2 : 1;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 8.0, bottom: 16),
+              child: Row(
+                children: [
+                  Icon(Icons.work, color: Colors.teal.shade700, size: 28),
+                  const SizedBox(width: 12),
+                  Text(
+                    'Work Orders (${workOrders.length})',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.teal.shade800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: crossAxisCount,
+                crossAxisSpacing: 16,
+                mainAxisSpacing: 16,
+                childAspectRatio: isTablet ? 1.4 : 1.2,
+              ),
+              itemCount: workOrders.length,
+              itemBuilder: (context, index) {
+                return _buildWorkOrderItem(workOrders[index], isTablet);
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Work Orders'),
+        backgroundColor: Colors.teal,
+        elevation: 4,
+      ),
+      body: isLoading
+          ? const Center(
+              child: CircularProgressIndicator(
+                valueColor: AlwaysStoppedAnimation<Color>(Colors.teal),
+              ),
+            )
+          : RefreshIndicator(
+              onRefresh: loadWorkOrders,
+              color: Colors.teal,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                child: FadeTransition(
+                  opacity: _fadeAnimation,
+                  child: Column(
+                    children: [
+                      _buildWorkOrdersSection(),
+                      const SizedBox(height: 30),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
+}
